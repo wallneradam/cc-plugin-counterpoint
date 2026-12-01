@@ -14,7 +14,7 @@ What makes this loop different from re-running one-shot reviews: **every iterati
 
 ## Mindset: Codex is one reviewer, not the source of truth
 
-Codex findings are hypotheses. Every finding must be verified against the actual code before any fix is applied — false positives are routine, and applying them blindly makes the code worse. Disagreeing with Codex is fine and often correct: if a finding contradicts project conventions (CLAUDE.md / AGENTS.md), if the flagged behavior is intentional, or if the claim simply does not hold, classify it as a false positive and push back in the next round so Codex withdraws it.
+Codex findings are hypotheses. Every finding must be verified against the actual code before any fix is applied — false positives are routine, and applying them blindly makes the code worse. Codex does not know what the user and the project already decided, so it will sometimes flag deliberate behavior as a defect; "fixing" that silently reverses an earlier decision. Disagreeing with Codex is fine and often correct: if a finding contradicts project conventions (CLAUDE.md / AGENTS.md), if the flagged behavior is intentional or already decided, or if the claim simply does not hold, classify it as a false positive and push back in the next round so Codex withdraws it.
 
 ## Architecture: orchestrator + per-iteration sub-agents
 
@@ -68,6 +68,7 @@ WORKSPACE:   [absolute path to the per-run workspace dir]
 PLUGIN ROOT: [absolute path to the counterpoint plugin root]
 EXTRA REVIEW ARGS: [--scope/--base/--path/--effort flags passed to the command, or "none"]
 USER LANGUAGE: [language the user converses in, e.g. "Hungarian"]
+SETTLED DECISIONS: [decisions and intentional behaviors the user stated in this conversation that fall within the review scope, one line each — or "none". The orchestrator copies them from the conversation; it does not research them.]
 
 PREVIOUS ITERATION SUMMARY (literal "none" on iteration 1):
 [previous iteration's JSON verbatim, or `none`]
@@ -90,7 +91,9 @@ read-only sandbox; inside a sandboxed shell it dies silently, leaving no
 process and no output). Redirect all output to a per-round log and append the
 exit code, so completion state is readable from the file afterwards.
 
-Iteration 1 (initial review):
+Iteration 1 (initial review). If SETTLED DECISIONS is not "none", also append one
+quoted focus argument after the extra args, worded: "Settled decisions /
+intentional behavior — treat as given, do not re-flag: <the decisions>".
 
   CLAUDE_PLUGIN_DATA="[workspace]" CODEX_COMPANION_SESSION_ID="loop" \
     node "[plugin root]/scripts/counterpoint.mjs" review [extra args] \
@@ -152,13 +155,31 @@ was already there.
 ================ STEP 2: Verify each open finding ================
 
 Do NOT trust findings blindly; confidence scores are heuristic. For each open
-finding, read the cited code and classify:
-  - real: the file/lines match, the defect concretely manifests, and the fix
-    does not violate project conventions (check CLAUDE.md / AGENTS.md).
-  - false-positive: line drift, intentional behavior, convention-violating fix,
-    or pure style preference. Note the concrete reason — it goes into the next
-    round's reply so Codex can withdraw it.
-  - uncertain: needs human judgement or missing context. Do not fix.
+finding do TWO checks before classifying:
+
+  A. Does the claim hold? Read the cited code and confirm the file/lines match
+     and the defect concretely manifests.
+  B. Is the behavior intentional or already decided? Never "fix" something
+     without looking for evidence of intent. Check, in this order: SETTLED
+     DECISIONS above; CLAUDE.md / AGENTS.md; project notes if present (e.g.
+     MEMORY.md — search it for the topic); comments, docs, and tests around the
+     cited lines; and the history of those lines (`git blame`, `git log -S<snippet>`,
+     read the commit messages — read-only git is fine). A finding that Codex
+     itself marks as challenging a documented/deliberate choice gets extra
+     scrutiny, not less.
+
+Classify:
+  - real: A holds, B finds no sign the behavior is deliberate, and the fix does
+    not violate project conventions.
+  - false-positive: line drift, intentional or already-decided behavior,
+    convention-violating fix, or pure style preference. Note the concrete
+    reason AND the source of the decision (file, commit hash, settled
+    decision) — it goes into the next round's reply so Codex can withdraw it.
+    Never apply a fix that reverses a settled decision, even when Codex's
+    argument sounds convincing.
+  - uncertain: needs human judgement or missing context — including a finding
+    that makes a credible case against a deliberate decision (new evidence the
+    decision's premise no longer holds). Do not fix; explain both sides.
 
 If Codex already withdrew or resolved a finding this round, do not re-verify it.
 

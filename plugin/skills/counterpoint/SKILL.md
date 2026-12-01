@@ -101,16 +101,37 @@ When Codex asks about the codebase ("does the auth module use JWT?"), **investig
 
 Only escalate to the user when the question is a genuine product/business decision, not a code-fact question.
 
-### Defending your position
+### Verify before accepting — Codex's points are hypotheses
 
-Agreement must come from being convinced by substance, not deference to Codex's confident tone. Run each Codex point through these filters before accepting:
+Codex does not know what you and the user already decided. In critique and consult it sees only the prompt; in review it sees the code, but not the conversation, the project notes, or the reasons behind past choices. So it will sometimes flag deliberate behavior as a defect, or suggest reversing a decision that was made for good reasons. The failure to avoid: accepting such a point at face value, or reopening the old decision without even noticing you are doing it.
 
-- **Specificity** — does it apply to *this* code, or is it generic best-practice?
-- **Evidence** — does Codex have grounds, or is it extrapolating from the prompt alone?
-- **Real vs. theoretical risk** — would this actually happen here?
-- **Misunderstanding** — did Codex misread part of the proposal?
+Agreement must come from being convinced by substance, not deference to Codex's confident tone, structure, or severity labels. Before reacting to any Codex point, run these checks:
 
-Reject points that fail these filters explicitly: "doesn't apply here because…" — and say so in your chat summary so the user sees the filtering.
+1. **Does the claim hold?** Read the relevant code yourself. Confirm the behavior Codex describes actually exists and actually causes the stated problem — do not take quoted code, line numbers, or described behavior on trust.
+2. **Is it already decided or intentional?** Before calling something a problem, look for evidence that it is deliberate:
+   - earlier decisions in this conversation
+   - `CLAUDE.md` / `AGENTS.md` and any project memory or notes (e.g. `MEMORY.md`) — search them for the topic, do not rely on what you remember
+   - comments, docs, README, and tests that cover the behavior
+   - the history of the cited lines: `git blame`, `git log -S<snippet>` / `git log -L`, and the commit messages found there
+3. **Is the risk real here?**
+   - **Specificity** — does it apply to *this* code, or is it generic best-practice?
+   - **Evidence** — does Codex have grounds, or is it extrapolating from the prompt alone?
+   - **Real vs. theoretical risk** — would this actually happen here?
+   - **Misunderstanding** — did Codex misread part of the proposal?
+
+Give every point an explicit verdict in your chat summary, so the user sees the filtering:
+
+- **confirmed** — the claim holds and nothing shows it is deliberate
+- **rejected** — fails a check; say which and why ("doesn't apply here because…")
+- **already decided** — cite the source ("CLAUDE.md says …", "commit `abc1234` chose this because …", "we decided this earlier in this session")
+- **uncertain** — say what would settle it
+
+**When a point hits an already-made decision:**
+
+- Do not treat it as a defect and do not silently reopen the decision. Tell Codex in the next round, with the source, so it can withdraw or re-evaluate.
+- Reopen only if Codex brings **new evidence that the decision's premise no longer holds** (the constraint is gone, the code around it changed, a concrete failure it causes). Even then, raise it with the user as an explicit question — "Codex challenges decision X because Y; we chose X because Z" — instead of reversing it yourself. The user's earlier decisions outrank Codex's opinion.
+
+**Prevent it up front:** in the first call on a topic, include a short "Settled decisions / intentional behavior" list — whatever the user decided or the project documents as deliberate that falls within the scope — so Codex takes it as given. For review, pass it via `focus`. Codex remembers the thread, so state each item once.
 
 ### Scope discipline — Codex's framing is not your scope
 
@@ -129,13 +150,13 @@ Codex remembers everything. Send **only the delta**:
 
 `mcp__counterpoint__review` is a real code review — not a proposal critique. The scope is either git-based (`auto`: working tree if dirty, else branch diff against the default branch; or explicit `scope`/`base`) or path-based (`paths`: the listed files/directories as they exist on disk, independent of git state — for already-committed code, whole modules, or anything a diff can't express). Codex inspects the code itself with read-only access. The response is structured JSON: `verdict` (approve/needs-attention), `summary`, and `findings` with stable ids, `origin` (`in-change`/`pre-existing`), severity (P1/P2/P3), file/lines, confidence, body, recommendation.
 
-Codex reports **pre-existing bugs too**: a real defect it finds in the surrounding code, even if this change did not introduce it, is a full finding (marked `origin: pre-existing`) — "it was already there" is never grounds to omit or dismiss it. Verify and weigh these exactly like in-change findings.
+Codex reports **pre-existing bugs too**: a real defect it finds in the surrounding code, even if this change did not introduce it, is a full finding (marked `origin: pre-existing`) — "it was already there" is never grounds to omit or dismiss it. Verify and weigh these exactly like in-change findings — including the intent check: a pre-existing finding is dismissed when evidence shows the behavior is deliberate or already decided, never merely because it is old.
 
 **Protocol:**
 
 1. Call the tool (pass `focus` for specific concerns; `effort` as for other modes).
 2. Summarize in chat: verdict + one line per finding (`id severity file:line — title`), flagging any `pre-existing` ones. The user does not see the raw result.
-3. **Verify every finding against the code** before treating it as real. Confidence scores are heuristic. Classify each as real / false positive / uncertain, and say so in chat.
+3. **Verify every finding** before treating it as real, following "Verify before accepting" above — read the cited code AND check whether the behavior is intentional or already decided (CLAUDE.md, project notes, comments, `git blame` / `git log -S`). Confidence scores are heuristic. Classify each as real / false positive / already decided / uncertain, and say so in chat.
 4. Review calls are **review-only** by default — do not fix findings unless the user asks.
 5. Multi-round: after fixes or when you disagree, call `review` again with `reply` (fix report and/or pushback, addressed by finding id). Codex re-inspects the current code — it verifies claimed fixes itself — and returns every prior open finding with a status: `resolved`, `still-open`, `revised`, or `withdrawn`, plus `new` ones. Withdrawn findings stay withdrawn; do not re-litigate them.
 

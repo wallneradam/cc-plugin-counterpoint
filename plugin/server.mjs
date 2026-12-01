@@ -25,7 +25,9 @@ const effortSchema = z
 const COUNTERPOINT_NATURE = `
 Counterpoint is an iterative, peer-to-peer collaborative review loop with Codex CLI — NOT a one-shot delegated rescue. Each round continues the same persistent Codex thread, so Codex remembers prior rounds and the conversation builds up. Use this when you want Codex as a thinking partner over multiple exchanges. Do NOT use the codex-rescue agent or any other Codex hand-off mechanism for counterpoint work — those create fresh, disconnected sessions every time.
 
-The user does NOT see the raw response from these tools — MCP results are visible to the assistant only. After every call, summarize Codex's response in chat for the user, and only reference points that appear in your summary.`.trim();
+The user does NOT see the raw response from these tools — MCP results are visible to the assistant only. After every call, summarize Codex's response in chat for the user, and only reference points that appear in your summary.
+
+Codex does not know what was already decided in this conversation or in the project. In your first message on a topic, list the settled decisions / intentional behavior relevant to the scope, and check every Codex point against such decisions (conversation, CLAUDE.md, project notes, git history) before accepting it — never let a Codex objection silently reopen a settled decision.`.trim();
 
 const server = new McpServer(
   { name: "counterpoint", version: "2.2.0" },
